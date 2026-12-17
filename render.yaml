@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: pubsub-broker
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build -w server
+    startCommand: npm start -w server
+    healthCheckPath: /healthz
