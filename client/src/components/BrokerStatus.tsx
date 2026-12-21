@@ -29,32 +29,45 @@ export function BrokerStatus() {
     };
   }, []);
 
+  const totalPosts = stats ? TOPICS.reduce((sum, t) => sum + stats.stored[t], 0) : 0;
+
   return (
     <section className="panel status-card">
-      <h2>Broker status</h2>
-      {failed && <p className="field-error">Status unavailable</p>}
+      <div className="panel-head">
+        <h2>Live Broker Overview</h2>
+        {stats && (
+          <div className="kpi-row">
+            <span className="kpi-pill">
+              <span className="kpi-dot" aria-hidden="true" />
+              <strong>{stats.clients}</strong> online
+            </span>
+            <span className="kpi-pill">
+              <strong>{totalPosts}</strong> stored posts
+            </span>
+          </div>
+        )}
+      </div>
+
+      {failed && <p className="field-error">Broker status unavailable — retrying…</p>}
+
       {stats && (
-        <>
-          <p>Clients online: {stats.clients}</p>
-          <table>
-            <thead>
-              <tr>
-                <th>Channel</th>
-                <th>Subscribers</th>
-                <th>Stored Posts</th>
-              </tr>
-            </thead>
-            <tbody>
-              {TOPICS.map((t) => (
-                <tr key={t}>
-                  <td>#{t}</td>
-                  <td>{stats.subscribers[t]}</td>
-                  <td>{stats.stored[t]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
+        <div className="status-grid">
+          {TOPICS.map((t) => (
+            <div key={t} className={`stat-tile topic-${t}`}>
+              <span className={`topic-pill topic-${t}`}>#{t}</span>
+              <div className="stat-metrics">
+                <div>
+                  <span className="stat-num">{stats.subscribers[t]}</span>
+                  <span className="stat-label">live</span>
+                </div>
+                <div>
+                  <span className="stat-num">{stats.stored[t]}</span>
+                  <span className="stat-label">posts</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
     </section>
   );

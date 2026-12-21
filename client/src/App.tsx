@@ -8,6 +8,7 @@ import { SubscriberPanel } from './components/SubscriberPanel';
 import { TOKEN_STORAGE_KEY } from './config';
 import { useBroker } from './hooks/useBroker';
 import { fetchMe } from './lib/authClient';
+import { avatarColor, avatarInitials } from './lib/uiHelpers';
 
 export function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_STORAGE_KEY));
@@ -67,48 +68,69 @@ export function App() {
   };
 
   return (
-    <main>
-      <header className="app-head">
-        <h1>Pub-Sub Channels</h1>
-        {user && (
-          <div className="user-bar">
-            <span className="user-handle">@{user.username}</span>
-            <ConnectionBadge status={b.status} clientId={b.clientId} />
-            <button type="button" className="btn-secondary" onClick={handleLogout}>
-              Log out / Switch user
-            </button>
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="topbar-inner">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4">
+                <path d="M5 18c0-3.9 3.1-7 7-7s7 3.1 7 7M8.5 18a3.5 3.5 0 0 1 7 0" strokeLinecap="round" />
+                <circle cx="12" cy="18" r="1.5" fill="currentColor" />
+              </svg>
+            </span>
+            <div>
+              <h1>Pub-Sub Channels</h1>
+              <span className="brand-sub">Real-time channel stream</span>
+            </div>
           </div>
-        )}
+
+          {user && (
+            <div className="user-bar">
+              <ConnectionBadge status={b.status} clientId={b.clientId} />
+              <span className="user-handle">
+                <span className="avatar avatar-xs" style={{ backgroundColor: avatarColor(user.username) }} aria-hidden="true">
+                  {avatarInitials(user.username)}
+                </span>
+                @{user.username}
+              </span>
+              <button type="button" className="btn-secondary" onClick={handleLogout}>
+                Log out / Switch user
+              </button>
+            </div>
+          )}
+        </div>
       </header>
 
-      {restoring ? (
-        <section className="panel auth-panel">
-          <p className="muted">Restoring your session…</p>
-        </section>
-      ) : !user ? (
-        <AuthPanel onAuthenticated={handleAuthenticated} />
-      ) : (
-        <div className="panels">
-          <PublisherPanel
-            username={user.username}
-            status={b.status}
-            lastAck={b.lastAck}
-            lastError={b.lastError}
-            onPublish={b.publish}
-            onSendRaw={b.sendRaw}
-          />
-          <SubscriberPanel
-            status={b.status}
-            subscriptions={b.subscriptions}
-            notifications={b.notifications}
-            onSubscribe={b.subscribe}
-            onUnsubscribe={b.unsubscribe}
-            onClear={b.clearNotifications}
-          />
-        </div>
-      )}
+      <main className="app-main">
+        {restoring ? (
+          <section className="panel auth-panel">
+            <p className="muted">Restoring your session…</p>
+          </section>
+        ) : !user ? (
+          <AuthPanel onAuthenticated={handleAuthenticated} />
+        ) : (
+          <div className="workspace-grid">
+            <PublisherPanel
+              username={user.username}
+              status={b.status}
+              lastAck={b.lastAck}
+              lastError={b.lastError}
+              onPublish={b.publish}
+              onSendRaw={b.sendRaw}
+            />
+            <SubscriberPanel
+              status={b.status}
+              subscriptions={b.subscriptions}
+              notifications={b.notifications}
+              onSubscribe={b.subscribe}
+              onUnsubscribe={b.unsubscribe}
+              onClear={b.clearNotifications}
+            />
+          </div>
+        )}
 
-      <BrokerStatus />
-    </main>
+        <BrokerStatus />
+      </main>
+    </div>
   );
 }
