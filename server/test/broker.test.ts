@@ -83,4 +83,29 @@ describe('Broker', () => {
     pub('a');
     expect(to('b').filter((m) => m.type === 'notification')).toHaveLength(1);
   });
+
+  it('reports active subscribers and publishers in broker.stats()', () => {
+    const now = new Date().toISOString();
+    broker.connect('c1', { id: 'u1', username: 'alice', createdAt: now });
+    broker.connect('c2', { id: 'u2', username: 'bob', createdAt: now });
+    broker.subscribe('c2', 'sports');
+    broker.subscribe('c2', 'weather');
+    pub('c1', 'sports', 'Kickoff', 'ignored');
+
+    const stats = broker.stats();
+    expect(stats.activeSubscribers).toEqual([
+      { clientId: 'c2', username: 'bob', topics: ['sports', 'weather'] },
+    ]);
+    expect(stats.publishers).toEqual([
+      expect.objectContaining({ username: 'alice', online: true, postCount: 1, topics: ['sports'] }),
+      expect.objectContaining({ username: 'bob', online: true, postCount: 0, topics: [] }),
+    ]);
+
+    broker.disconnect('c1');
+    const afterDisconnect = broker.stats();
+    expect(afterDisconnect.publishers).toEqual([
+      expect.objectContaining({ username: 'bob', online: true, postCount: 0 }),
+      expect.objectContaining({ username: 'alice', online: false, postCount: 1, topics: ['sports'] }),
+    ]);
+  });
 });

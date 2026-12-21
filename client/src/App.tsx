@@ -3,6 +3,7 @@ import type { AuthResponse, Topic, UserProfile } from '@pubsub/shared';
 import { AuthPanel } from './components/AuthPanel';
 import { BrokerStatus } from './components/BrokerStatus';
 import { ConnectionBadge } from './components/ConnectionBadge';
+import { NotificationToasts } from './components/NotificationToasts';
 import { PublisherPanel } from './components/PublisherPanel';
 import { SubscriberPanel } from './components/SubscriberPanel';
 import { TOKEN_STORAGE_KEY } from './config';
@@ -102,6 +103,7 @@ export function App() {
       </header>
 
       <main className="app-main">
+        {user && <NotificationToasts toasts={b.toasts} onDismiss={b.dismissToast} />}
         {restoring ? (
           <section className="panel auth-panel">
             <p className="muted">Restoring your session…</p>

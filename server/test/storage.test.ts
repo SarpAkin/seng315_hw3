@@ -91,5 +91,13 @@ describe('SqliteHistoryRepository', () => {
       tech: 1,
       alerts: 0,
     });
+
+    expect(repo.publisherStats()).toEqual([
+      expect.objectContaining({
+        author: 'alice',
+        postCount: 3,
+        topics: ['news', 'tech'],
+      }),
+    ]);
   });
 });

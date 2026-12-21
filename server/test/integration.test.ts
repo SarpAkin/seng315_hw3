@@ -156,6 +156,20 @@ it('registers, logs in, restores /api/me, auto-subscribes on WS connect, and per
   expect(meData.user.username).toBe('melih');
   expect(meData.subscriptions).toEqual(['tech', 'alerts']);
 
+  // Verify /stats exposes active subscribers and publishers for demo visibility
+  const statsRes = await fetch(`${baseUrl}/stats`);
+  expect(statsRes.status).toBe(200);
+  const statsData = (await statsRes.json()) as {
+    activeSubscribers: { username: string | null; topics: string[] }[];
+    publishers: { username: string; online: boolean; postCount: number; topics: string[] }[];
+  };
+  expect(statsData.activeSubscribers).toContainEqual(
+    expect.objectContaining({ username: 'melih', topics: ['tech', 'alerts'] }),
+  );
+  expect(statsData.publishers).toContainEqual(
+    expect.objectContaining({ username: 'melih', online: true, postCount: 1, topics: ['tech'] }),
+  );
+
   authed.ws.close();
 });
 

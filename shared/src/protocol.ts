@@ -23,10 +23,26 @@ export interface Notification {
   publishedAt: string; // ISO 8601, set by the broker
 }
 
+export interface ActiveSubscriberInfo {
+  clientId: string;
+  username: string | null;
+  topics: Topic[];
+}
+
+export interface PublisherInfo {
+  username: string;
+  online: boolean;
+  postCount: number;
+  topics: Topic[];
+  lastPublishedAt: string | null;
+}
+
 export interface BrokerStats {
   clients: number;
   subscribers: Record<Topic, number>;
   stored: Record<Topic, number>;
+  activeSubscribers: ActiveSubscriberInfo[];
+  publishers: PublisherInfo[];
 }
 
 export interface UserProfile {
