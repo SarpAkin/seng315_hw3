@@ -9,4 +9,5 @@ data
 .git
 .gitignore
 docker-compose.yml
+docs
 *.md
