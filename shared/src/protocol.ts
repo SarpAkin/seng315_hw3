@@ -9,22 +9,43 @@ export const LIMITS = {
   bodyMax: 500,
   messageBytesMax: 4096,
   historyPerTopic: 20,
+  usernameMax: 24,
+  passwordMin: 6,
 } as const;
 
 export interface Notification {
   id: string; // crypto.randomUUID()
   topic: Topic;
+  author: string;
   title: string;
   body: string;
   priority: Priority;
   publishedAt: string; // ISO 8601, set by the broker
 }
 
+export interface BrokerStats {
+  clients: number;
+  subscribers: Record<Topic, number>;
+  stored: Record<Topic, number>;
+}
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: UserProfile;
+  subscriptions: Topic[];
+}
+
 // Client -> broker
 export type ClientMessage =
   | { type: 'subscribe'; topic: Topic }
   | { type: 'unsubscribe'; topic: Topic }
-  | { type: 'publish'; topic: Topic; title: string; body: string; priority: Priority };
+  | { type: 'publish'; topic: Topic; author: string; title: string; body: string; priority: Priority };
 
 export type PublishInput = Omit<Extract<ClientMessage, { type: 'publish' }>, 'type'>;
 
