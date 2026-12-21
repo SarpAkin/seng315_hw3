@@ -4,16 +4,18 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "esbuild src/server.ts --bundle --platform=node --target=node20 --external:ws --outfile=dist/server.js",
+    "build": "esbuild src/server.ts --bundle --platform=node --target=node20 --external:ws --external:better-sqlite3 --outfile=dist/server.js",
     "start": "node dist/server.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@pubsub/shared": "*",
+    "better-sqlite3": "^11.7.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
     "@types/ws": "^8.5.12",
     "esbuild": "^0.24.0",
     "tsx": "^4.19.0"
