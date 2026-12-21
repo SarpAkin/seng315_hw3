@@ -8,4 +8,5 @@ data
 *.db-shm
 .git
 .gitignore
+docker-compose.yml
 *.md
