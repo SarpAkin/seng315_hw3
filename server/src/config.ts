@@ -7,9 +7,11 @@ export interface ServerConfig {
   maxHistoryPerTopic: number;
   corsOrigin: string;
   tokenSecret: string;
+  staticDir?: string;
 }
 
 export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
+  const staticDir = overrides.staticDir ?? process.env.STATIC_DIR;
   return {
     port: overrides.port ?? Number(process.env.PORT ?? 8080),
     dbPath: overrides.dbPath ?? process.env.DB_PATH ?? './data/pubsub.db',
@@ -18,5 +20,6 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
       overrides.maxHistoryPerTopic ?? Number(process.env.MAX_HISTORY_PER_TOPIC ?? LIMITS.historyPerTopic),
     corsOrigin: overrides.corsOrigin ?? process.env.CORS_ORIGIN ?? '*',
     tokenSecret: overrides.tokenSecret ?? process.env.TOKEN_SECRET ?? 'dev-pubsub-token-secret',
+    staticDir: staticDir?.trim() ? staticDir.trim() : undefined,
   };
 }

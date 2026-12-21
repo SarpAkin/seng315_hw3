@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import path from 'node:path';
 import { LIMITS, TOPICS } from '@pubsub/shared';
 import type { AuthResponse, Topic } from '@pubsub/shared';
 import { signToken, verifyToken } from './auth';
@@ -7,11 +9,28 @@ import { DuplicateUsernameError, type UserRepository } from './storage/userRepos
 
 const MAX_HTTP_BODY_BYTES = 16 * 1024;
 
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+};
+
 export interface HttpHandlerDeps {
   broker: Broker;
   userRepo: UserRepository;
   tokenSecret: string;
   corsOrigin: string;
+  staticDir?: string;
 }
 
 const isTopic = (value: unknown): value is Topic => TOPICS.includes(value as Topic);
@@ -26,7 +45,9 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(payload));
 }
 
-function readJsonBody(req: IncomingMessage): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string }> {
+function readJsonBody(
+  req: IncomingMessage,
+): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string }> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     let total = 0;
@@ -71,7 +92,62 @@ function extractBearerToken(req: IncomingMessage): string | null {
   return match ? match[1].trim() : null;
 }
 
-export function createHttpHandler({ broker, userRepo, tokenSecret, corsOrigin }: HttpHandlerDeps) {
+function serveStaticFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  staticRoot: string,
+  pathname: string,
+): boolean {
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain' }).end('bad request');
+    return true;
+  }
+
+  const relativePath = decodedPath.replace(/^\/+/, '');
+  const candidate = path.resolve(staticRoot, relativePath || 'index.html');
+  const insideRoot = candidate === staticRoot || candidate.startsWith(staticRoot + path.sep);
+  if (!insideRoot) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' }).end('forbidden');
+    return true;
+  }
+
+  let filePath: string | null = null;
+  try {
+    if (fs.statSync(candidate).isFile()) filePath = candidate;
+  } catch {
+    // Not a direct file; fall back to SPA index.html if path looks like a client route
+  }
+
+  if (!filePath && !path.extname(relativePath)) {
+    const fallback = path.join(staticRoot, 'index.html');
+    try {
+      if (fs.statSync(fallback).isFile()) filePath = fallback;
+    } catch {
+      filePath = null;
+    }
+  }
+
+  if (!filePath) return false;
+
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
+  const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable';
+  const data = fs.readFileSync(filePath);
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': data.length,
+    'Cache-Control': cacheControl,
+  });
+  res.end(req.method === 'HEAD' ? undefined : data);
+  return true;
+}
+
+export function createHttpHandler({ broker, userRepo, tokenSecret, corsOrigin, staticDir }: HttpHandlerDeps) {
+  const resolvedStaticRoot = staticDir ? path.resolve(staticDir) : null;
+
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     setCorsHeaders(res, corsOrigin);
 
@@ -189,6 +265,14 @@ export function createHttpHandler({ broker, userRepo, tokenSecret, corsOrigin }:
       const subscriptions = userRepo.getSubscriptions(user.id);
       sendJson(res, 200, { user, subscriptions });
       return;
+    }
+
+    if (
+      resolvedStaticRoot &&
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      !pathname.startsWith('/api/')
+    ) {
+      if (serveStaticFile(req, res, resolvedStaticRoot, pathname)) return;
     }
 
     res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found');

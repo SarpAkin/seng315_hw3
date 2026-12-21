@@ -38,6 +38,7 @@ export function startServer(port: number, options: ServerOptions = {}): Promise<
     userRepo,
     tokenSecret: config.tokenSecret,
     corsOrigin: config.corsOrigin,
+    staticDir: config.staticDir,
   });
 
   const httpServer = http.createServer((req, res) => {

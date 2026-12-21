@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import type { AuthResponse, ServerMessage } from '@pubsub/shared';
@@ -154,4 +157,39 @@ it('registers, logs in, restores /api/me, auto-subscribes on WS connect, and per
   expect(meData.subscriptions).toEqual(['tech', 'alerts']);
 
   authed.ws.close();
+});
+
+it('serves built static files and SPA fallback when staticDir is configured', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pubsub-static-'));
+  fs.mkdirSync(path.join(tmpDir, 'assets'));
+  fs.writeFileSync(path.join(tmpDir, 'index.html'), '<!doctype html><div id="root">ok</div>');
+  fs.writeFileSync(path.join(tmpDir, 'assets', 'app.js'), 'console.log("hi");');
+
+  const staticServer = await startServer(0, { dbPath: ':memory:', staticDir: tmpDir });
+  try {
+    const base = `http://localhost:${staticServer.port}`;
+
+    const rootRes = await fetch(`${base}/`);
+    expect(rootRes.status).toBe(200);
+    expect(rootRes.headers.get('content-type')).toContain('text/html');
+    expect(await rootRes.text()).toContain('<div id="root">ok</div>');
+
+    const assetRes = await fetch(`${base}/assets/app.js`);
+    expect(assetRes.status).toBe(200);
+    expect(assetRes.headers.get('content-type')).toContain('application/javascript');
+    expect(await assetRes.text()).toContain('console.log("hi")');
+
+    const spaRes = await fetch(`${base}/channels/tech`);
+    expect(spaRes.status).toBe(200);
+    expect(await spaRes.text()).toContain('<div id="root">ok</div>');
+
+    const missingApi = await fetch(`${base}/api/does-not-exist`);
+    expect(missingApi.status).toBe(404);
+
+    const traversal = await fetch(`${base}/..%2F..%2Fpackage.json`);
+    expect(traversal.status).toBe(403);
+  } finally {
+    await staticServer.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
