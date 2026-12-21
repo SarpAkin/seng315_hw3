@@ -42,6 +42,8 @@ export function parseClientMessage(raw: string): ParseResult {
       return { ok: true, message: { type: obj.type, topic: obj.topic } };
     case 'publish': {
       if (!isTopic(obj.topic)) return fail('INVALID_TOPIC', `Unknown topic: ${String(obj.topic)}`);
+      const author = checkText(obj.author, 'author', LIMITS.usernameMax);
+      if (typeof author !== 'string') return author;
       const title = checkText(obj.title, 'title', LIMITS.titleMax);
       if (typeof title !== 'string') return title;
       const body = checkText(obj.body, 'body', LIMITS.bodyMax);
@@ -51,7 +53,7 @@ export function parseClientMessage(raw: string): ParseResult {
       }
       return {
         ok: true,
-        message: { type: 'publish', topic: obj.topic, title, body, priority: obj.priority },
+        message: { type: 'publish', topic: obj.topic, author, title, body, priority: obj.priority },
       };
     }
     default:
