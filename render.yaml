@@ -1,11 +1,16 @@
 services:
   - type: web
-    name: pubsub-broker
-    runtime: node
+    name: pubsub-channels
+    runtime: docker
     plan: free
-    buildCommand: npm ci && npm run build -w server
-    startCommand: npm start -w server
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /healthz
     envVars:
-      - key: NODE_VERSION
-        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /app/data/pubsub.db
+      - key: STATIC_DIR
+        value: /app/client/dist
+      - key: TOKEN_SECRET
+        generateValue: true
