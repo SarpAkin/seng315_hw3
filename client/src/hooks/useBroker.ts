@@ -78,6 +78,8 @@ export function useBroker(token: string | null, initialSubscriptions: Topic[] = 
             setSubscriptions((prev) => (prev.includes(m.topic) ? prev : [...prev, m.topic]));
           } else if (m.action === 'unsubscribe') {
             setSubscriptions((prev) => prev.filter((t) => t !== m.topic));
+            setNotifications((prev) => prev.filter((item) => item.notification.topic !== m.topic));
+            setToasts((prev) => prev.filter((t) => t.topic !== m.topic));
           }
           break;
         case 'error':
@@ -120,6 +122,8 @@ export function useBroker(token: string | null, initialSubscriptions: Topic[] = 
   const unsubscribe = useCallback((topic: Topic) => {
     clientRef.current?.unsubscribe(topic);
     setSubscriptions((s) => s.filter((t) => t !== topic));
+    setNotifications((prev) => prev.filter((item) => item.notification.topic !== topic));
+    setToasts((prev) => prev.filter((t) => t.topic !== topic));
   }, []);
   const publish = useCallback((input: PublishInput) => clientRef.current?.publish(input) ?? false, []);
   const sendRaw = useCallback((text: string) => clientRef.current?.sendRaw(text) ?? false, []);

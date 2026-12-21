@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TOPICS } from '@pubsub/shared';
 import type { Topic } from '@pubsub/shared';
 import type { FeedItem } from '../hooks/useBroker';
@@ -19,7 +19,14 @@ export function SubscriberPanel({ status, subscriptions, notifications, onSubscr
   const [filterTopic, setFilterTopic] = useState<Topic | 'all'>('all');
   const [urgentOnly, setUrgentOnly] = useState(false);
 
+  useEffect(() => {
+    if (filterTopic !== 'all' && !subscriptions.includes(filterTopic)) {
+      setFilterTopic('all');
+    }
+  }, [filterTopic, subscriptions]);
+
   const visible = notifications.filter((item) => {
+    if (!subscriptions.includes(item.notification.topic)) return false;
     if (filterTopic !== 'all' && item.notification.topic !== filterTopic) return false;
     if (urgentOnly && item.notification.priority !== 'urgent') return false;
     return true;
@@ -87,7 +94,7 @@ export function SubscriberPanel({ status, subscriptions, notifications, onSubscr
         >
           All
         </button>
-        {TOPICS.map((t) => (
+        {TOPICS.filter((t) => subscriptions.includes(t)).map((t) => (
           <button
             key={t}
             type="button"
