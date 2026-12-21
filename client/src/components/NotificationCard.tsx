@@ -4,7 +4,9 @@ export function NotificationCard({ notification: n, replay }: { notification: No
   return (
     <article className={`card${n.priority === 'urgent' ? ' card-urgent' : ''}`}>
       <header>
-        <span className="tag">{n.topic}</span>
+        <span className="author">@{n.author}</span>
+        <span className="sep">·</span>
+        <span className="tag">#{n.topic}</span>
         {n.priority === 'urgent' && <span className="urgent">URGENT</span>}
         {replay && <span className="earlier">earlier</span>}
         <time>{new Date(n.publishedAt).toLocaleTimeString()}</time>

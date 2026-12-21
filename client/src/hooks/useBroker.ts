@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Notification, PublishInput, ServerMessage, Topic } from '@pubsub/shared';
+import { BROKER_URL, MAX_NOTIFICATIONS } from '../config';
 import { BrokerClient, type Status } from '../lib/brokerClient';
 
-export const BROKER_URL: string = import.meta.env.VITE_BROKER_URL ?? 'ws://localhost:8080';
-const MAX_NOTIFICATIONS = 50;
+export { BROKER_URL };
 
 export interface FeedItem {
   notification: Notification;
@@ -12,17 +12,35 @@ export interface FeedItem {
 type Ack = Extract<ServerMessage, { type: 'ack' }>;
 type ErrorMsg = Extract<ServerMessage, { type: 'error' }>;
 
-export function useBroker() {
+export function useBroker(token: string | null, initialSubscriptions: Topic[] = []) {
   const clientRef = useRef<BrokerClient | null>(null);
-  const [status, setStatus] = useState<Status>('connecting');
+  const [status, setStatus] = useState<Status>(token ? 'connecting' : 'closed');
   const [clientId, setClientId] = useState<string | null>(null);
-  const [subscriptions, setSubscriptions] = useState<Topic[]>([]);
+  const [subscriptions, setSubscriptions] = useState<Topic[]>(initialSubscriptions);
   const [notifications, setNotifications] = useState<FeedItem[]>([]);
   const [lastAck, setLastAck] = useState<Ack | null>(null);
   const [lastError, setLastError] = useState<ErrorMsg | null>(null);
 
   useEffect(() => {
-    const client = new BrokerClient(BROKER_URL);
+    setSubscriptions(initialSubscriptions);
+  }, [initialSubscriptions]);
+
+  useEffect(() => {
+    if (!token) {
+      clientRef.current = null;
+      setStatus('closed');
+      setClientId(null);
+      setNotifications([]);
+      setLastAck(null);
+      setLastError(null);
+      return;
+    }
+
+    setNotifications([]);
+    setLastAck(null);
+    setLastError(null);
+
+    const client = new BrokerClient(BROKER_URL, { token });
     clientRef.current = client;
     const offStatus = client.onStatus(setStatus);
     const offMsg = client.onMessage((m) => {
@@ -33,6 +51,11 @@ export function useBroker() {
         case 'ack':
           setLastAck(m);
           setLastError(null);
+          if (m.action === 'subscribe') {
+            setSubscriptions((prev) => (prev.includes(m.topic) ? prev : [...prev, m.topic]));
+          } else if (m.action === 'unsubscribe') {
+            setSubscriptions((prev) => prev.filter((t) => t !== m.topic));
+          }
           break;
         case 'error':
           setLastError(m);
@@ -51,8 +74,9 @@ export function useBroker() {
       offStatus();
       offMsg();
       client.close();
+      clientRef.current = null;
     };
-  }, []);
+  }, [token]);
 
   const subscribe = useCallback((topic: Topic) => {
     clientRef.current?.subscribe(topic);

@@ -16,28 +16,28 @@ interface Props {
 export function SubscriberPanel({ status, subscriptions, notifications, onSubscribe, onUnsubscribe, onClear }: Props) {
   return (
     <section className="panel">
-      <h2>Subscribe</h2>
+      <h2>Joined Channels</h2>
       <div className="topics">
         {TOPICS.map((t) => (
-          <label key={t}>
+          <label key={t} className="channel-chip">
             <input
               type="checkbox"
               checked={subscriptions.includes(t)}
               disabled={status !== 'open'}
               onChange={(e) => (e.target.checked ? onSubscribe(t) : onUnsubscribe(t))}
             />
-            {t}
+            #{t}
           </label>
         ))}
       </div>
       <div className="feed-head">
-        <h3>Feed ({notifications.length})</h3>
+        <h3>Channel Feed ({notifications.length})</h3>
         <button type="button" onClick={onClear}>
           Clear
         </button>
       </div>
       <div className="feed">
-        {notifications.length === 0 && <p className="muted">No notifications yet.</p>}
+        {notifications.length === 0 && <p className="muted">No posts yet. Join a channel or publish a post.</p>}
         {notifications.map((i) => (
           <NotificationCard key={i.notification.id} notification={i.notification} replay={i.replay} />
         ))}

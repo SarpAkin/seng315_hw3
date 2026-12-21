@@ -1,27 +1,18 @@
 import { useEffect, useState } from 'react';
 import { TOPICS } from '@pubsub/shared';
-import type { Topic } from '@pubsub/shared';
-import { BROKER_URL } from '../hooks/useBroker';
-
-interface Stats {
-  clients: number;
-  subscribers: Record<Topic, number>;
-  stored: Record<Topic, number>;
-}
-
-const STATS_URL = BROKER_URL.replace(/^ws/, 'http').replace(/\/$/, '') + '/stats';
+import type { BrokerStats } from '@pubsub/shared';
+import { STATS_POLL_INTERVAL_MS } from '../config';
+import { fetchBrokerStats } from '../lib/statsClient';
 
 export function BrokerStatus() {
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [stats, setStats] = useState<BrokerStats | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       try {
-        const res = await fetch(STATS_URL);
-        if (!res.ok) throw new Error(String(res.status));
-        const data = (await res.json()) as Stats;
+        const data = await fetchBrokerStats();
         if (!cancelled) {
           setStats(data);
           setFailed(false);
@@ -31,7 +22,7 @@ export function BrokerStatus() {
       }
     };
     void load();
-    const id = setInterval(load, 3000);
+    const id = setInterval(load, STATS_POLL_INTERVAL_MS);
     return () => {
       cancelled = true;
       clearInterval(id);
@@ -48,15 +39,15 @@ export function BrokerStatus() {
           <table>
             <thead>
               <tr>
-                <th>Topic</th>
+                <th>Channel</th>
                 <th>Subscribers</th>
-                <th>Stored</th>
+                <th>Stored Posts</th>
               </tr>
             </thead>
             <tbody>
               {TOPICS.map((t) => (
                 <tr key={t}>
-                  <td>{t}</td>
+                  <td>#{t}</td>
                   <td>{stats.subscribers[t]}</td>
                   <td>{stats.stored[t]}</td>
                 </tr>

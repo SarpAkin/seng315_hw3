@@ -4,6 +4,10 @@ export type Status = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 10000];
 
+export interface BrokerClientOptions {
+  token?: string;
+}
+
 export class BrokerClient {
   private ws: WebSocket | null = null;
   private stopped = false;
@@ -12,19 +16,32 @@ export class BrokerClient {
   private readonly topics = new Set<Topic>();
   private readonly messageListeners = new Set<(m: ServerMessage) => void>();
   private readonly statusListeners = new Set<(s: Status) => void>();
+  private readonly authenticated: boolean;
+  private readonly wsUrl: string;
 
-  constructor(private readonly url: string) {}
+  constructor(url: string, options: BrokerClientOptions = {}) {
+    this.authenticated = Boolean(options.token);
+    if (options.token) {
+      const separator = url.includes('?') ? '&' : '?';
+      this.wsUrl = `${url}${separator}token=${encodeURIComponent(options.token)}`;
+    } else {
+      this.wsUrl = url;
+    }
+  }
 
   connect(): void {
     this.stopped = false;
     this.setStatus(this.attempt === 0 ? 'connecting' : 'reconnecting');
-    const ws = new WebSocket(this.url);
+    const ws = new WebSocket(this.wsUrl);
     this.ws = ws;
 
     ws.onopen = () => {
       this.attempt = 0;
       this.setStatus('open');
-      for (const topic of this.topics) this.sendJson({ type: 'subscribe', topic });
+      // Authenticated sessions are auto-subscribed by the server from persisted DB state.
+      if (!this.authenticated) {
+        for (const topic of this.topics) this.sendJson({ type: 'subscribe', topic });
+      }
     };
     ws.onmessage = (ev) => {
       let msg: ServerMessage;
