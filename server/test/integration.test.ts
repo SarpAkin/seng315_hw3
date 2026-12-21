@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import type { ServerMessage } from '@pubsub/shared';
+import type { AuthResponse, ServerMessage } from '@pubsub/shared';
 import { startServer, type RunningServer } from '../src/server';
 
 let server: RunningServer;
 beforeAll(async () => {
-  server = await startServer(0);
+  server = await startServer(0, { dbPath: ':memory:' });
 });
 afterAll(() => server.close());
 
@@ -15,9 +15,10 @@ interface TestClient {
   waitFor(pred: (m: ServerMessage) => boolean): Promise<ServerMessage>;
 }
 
-function connect(): Promise<TestClient> {
+function connect(token?: string): Promise<TestClient> {
   return new Promise((resolve) => {
-    const ws = new WebSocket(`ws://localhost:${server.port}`);
+    const query = token ? `?token=${encodeURIComponent(token)}` : '';
+    const ws = new WebSocket(`ws://localhost:${server.port}${query}`);
     const msgs: ServerMessage[] = [];
     const waiters: { pred: (m: ServerMessage) => boolean; res: (m: ServerMessage) => void }[] = [];
     ws.on('message', (d) => {
@@ -48,7 +49,7 @@ it('routes a publish only to subscribers of that topic', async () => {
   const [a, b, c] = await Promise.all([connect(), connect(), connect()]);
   const sub = async (cl: TestClient, topic: string) => {
     cl.ws.send(JSON.stringify({ type: 'subscribe', topic }));
-    await cl.waitFor((m) => m.type === 'ack' && m.action === 'subscribe');
+    await cl.waitFor((m) => m.type === 'ack' && m.action === 'subscribe' && m.topic === topic);
   };
   await sub(a, 'sports');
   await sub(b, 'sports');
@@ -56,7 +57,14 @@ it('routes a publish only to subscribers of that topic', async () => {
 
   const publisher = await connect();
   publisher.ws.send(
-    JSON.stringify({ type: 'publish', topic: 'sports', title: 'Goal', body: 'Late winner', priority: 'urgent' }),
+    JSON.stringify({
+      type: 'publish',
+      topic: 'sports',
+      author: 'reporter',
+      title: 'Goal',
+      body: 'Late winner',
+      priority: 'urgent',
+    }),
   );
   const ack = await publisher.waitFor((m) => m.type === 'ack' && m.action === 'publish');
   expect(ack).toMatchObject({ delivered: 2 });
@@ -68,4 +76,82 @@ it('routes a publish only to subscribers of that topic', async () => {
   expect([count(a), count(b), count(c)]).toEqual([1, 1, 0]);
 
   for (const cl of [a, b, c, publisher]) cl.ws.close();
+});
+
+it('registers, logs in, restores /api/me, auto-subscribes on WS connect, and persists channel changes', async () => {
+  const baseUrl = `http://localhost:${server.port}`;
+
+  // Register user with initial channels
+  const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'melih', password: 'secret123', topics: ['tech'] }),
+  });
+  expect(regRes.status).toBe(201);
+  const regData = (await regRes.json()) as AuthResponse;
+  expect(regData.user.username).toBe('melih');
+  expect(regData.subscriptions).toEqual(['tech']);
+
+  // Duplicate username -> 409
+  const dupRes = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'melih', password: 'secret123', topics: [] }),
+  });
+  expect(dupRes.status).toBe(409);
+
+  // Bad password -> 401
+  const badLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'melih', password: 'wrongpassword' }),
+  });
+  expect(badLogin.status).toBe(401);
+
+  // Valid login -> 200
+  const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'melih', password: 'secret123' }),
+  });
+  expect(loginRes.status).toBe(200);
+  const loginData = (await loginRes.json()) as AuthResponse;
+
+  // Connect with token -> auto-subscribes to 'tech'
+  const authed = await connect(loginData.token);
+  await authed.waitFor((m) => m.type === 'ack' && m.action === 'subscribe' && m.topic === 'tech');
+
+  // Subscribe to 'alerts' and publish to 'tech' (author derived from logged-in user)
+  authed.ws.send(JSON.stringify({ type: 'subscribe', topic: 'alerts' }));
+  await authed.waitFor((m) => m.type === 'ack' && m.action === 'subscribe' && m.topic === 'alerts');
+
+  authed.ws.send(
+    JSON.stringify({
+      type: 'publish',
+      topic: 'tech',
+      author: 'ignored_name',
+      title: 'SQLite live',
+      body: 'Persisted posts work!',
+      priority: 'normal',
+    }),
+  );
+  const notif = await authed.waitFor(
+    (m) => m.type === 'notification' && m.notification.title === 'SQLite live',
+  );
+  expect(notif).toMatchObject({
+    type: 'notification',
+    replay: false,
+    notification: { author: 'melih', topic: 'tech' },
+  });
+
+  // Verify /api/me reflects persisted subscriptions
+  const meRes = await fetch(`${baseUrl}/api/me`, {
+    headers: { Authorization: `Bearer ${loginData.token}` },
+  });
+  expect(meRes.status).toBe(200);
+  const meData = (await meRes.json()) as { user: { username: string }; subscriptions: string[] };
+  expect(meData.user.username).toBe('melih');
+  expect(meData.subscriptions).toEqual(['tech', 'alerts']);
+
+  authed.ws.close();
 });

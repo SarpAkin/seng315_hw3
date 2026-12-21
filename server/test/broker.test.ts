@@ -4,8 +4,8 @@ import { Broker } from '../src/broker';
 
 let sent: { to: string; msg: ServerMessage }[];
 let broker: Broker;
-const pub = (from: string, topic: 'sports' | 'weather' = 'sports', title = 'T') =>
-  broker.publish(from, { topic, title, body: 'B', priority: 'normal' });
+const pub = (from: string, topic: 'sports' | 'weather' = 'sports', title = 'T', author = 'alice') =>
+  broker.publish(from, { topic, author, title, body: 'B', priority: 'normal' });
 const to = (id: string) => sent.filter((s) => s.to === id).map((s) => s.msg);
 
 beforeEach(() => {
@@ -19,9 +19,20 @@ describe('Broker', () => {
     broker.subscribe('b', 'sports');
     broker.subscribe('c', 'weather');
     pub('a');
-    expect(to('b').filter((m) => m.type === 'notification')).toHaveLength(1);
+    const delivered = to('b').filter((m) => m.type === 'notification');
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]).toMatchObject({ notification: { author: 'alice', title: 'T' } });
     expect(to('c').filter((m) => m.type === 'notification')).toHaveLength(0);
     expect(to('a')).toEqual([expect.objectContaining({ type: 'ack', action: 'publish', delivered: 1 })]);
+  });
+
+  it('derives author from authenticated user when present', () => {
+    broker.connect('a', { id: 'u1', username: 'melih', createdAt: new Date().toISOString() });
+    broker.subscribe('b', 'sports');
+    pub('a', 'sports', 'Post', 'spoofed');
+    const delivered = to('b').filter((m) => m.type === 'notification');
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]).toMatchObject({ notification: { author: 'melih' } });
   });
 
   it('sends nothing to unsubscribed or disconnected clients', () => {
