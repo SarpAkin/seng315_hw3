@@ -3,9 +3,9 @@ import type { Status } from '../lib/brokerClient';
 
 const LABEL: Record<Status, string> = {
   connecting: 'Connecting',
-  open: 'Connected',
+  open: 'Live',
   reconnecting: 'Reconnecting',
-  closed: 'Closed',
+  closed: 'Offline',
 };
 
 export function ConnectionBadge({ status, clientId }: { status: Status; clientId: string | null }) {
@@ -19,11 +19,14 @@ export function ConnectionBadge({ status, clientId }: { status: Status; clientId
 
   return (
     <div className="badge-wrap">
-      <span className={`badge badge-${status}`}>
+      <span className={`badge badge-${status}`} title={clientId ? `Session ID: ${clientId}` : undefined}>
+        <span className="status-dot" aria-hidden="true" />
         {LABEL[status]}
-        {clientId && ` · ${clientId.slice(0, 8)}`}
+        {clientId && <span className="badge-id">{clientId.slice(0, 8)}</span>}
       </span>
-      {status === 'connecting' && slow && <span className="note">Waking server… this can take about a minute.</span>}
+      {status === 'connecting' && slow && (
+        <span className="wake-note">Waking server… first boot can take ~30–60s</span>
+      )}
     </div>
   );
 }

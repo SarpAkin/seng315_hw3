@@ -1,0 +1,19 @@
+services:
+  pubsub-channels:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      DB_PATH: /app/data/pubsub.db
+      STATIC_DIR: /app/client/dist
+      TOKEN_SECRET: ${TOKEN_SECRET:-local-dev-secret-change-me}
+    volumes:
+      - pubsub-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  pubsub-data:

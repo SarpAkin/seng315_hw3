@@ -1,0 +1,25 @@
+erDiagram
+    USERS {
+        TEXT id PK "UUID (crypto.randomUUID)"
+        TEXT username UK "Unique handle (1-24 chars)"
+        TEXT password_hash "salt:scrypt_hex"
+        TEXT created_at "ISO-8601 timestamp"
+    }
+
+    SUBSCRIPTIONS {
+        TEXT user_id PK, FK "References USERS.id (ON DELETE CASCADE)"
+        TEXT topic PK "news | sports | weather | tech | alerts"
+    }
+
+    NOTIFICATIONS {
+        TEXT id PK "UUID (crypto.randomUUID)"
+        TEXT topic "Indexed channel name"
+        TEXT author "Publisher handle (1-24 chars)"
+        TEXT title "Headline (1-80 chars)"
+        TEXT body "Post content (1-500 chars)"
+        TEXT priority "normal | urgent"
+        TEXT published_at "ISO-8601 timestamp"
+    }
+
+    USERS ||--o{ SUBSCRIPTIONS : "follows channels"
+    USERS ||--o{ NOTIFICATIONS : "publishes (author = username)"

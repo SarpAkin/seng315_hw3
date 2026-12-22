@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseClientMessage } from '../src/validation';
 
 const pub = (over: Record<string, unknown> = {}) =>
-  JSON.stringify({ type: 'publish', topic: 'news', title: 'T', body: 'B', priority: 'normal', ...over });
+  JSON.stringify({ type: 'publish', topic: 'news', author: 'alice', title: 'T', body: 'B', priority: 'normal', ...over });
 
 const code = (raw: string) => {
   const r = parseClientMessage(raw);
@@ -32,12 +32,23 @@ describe('parseClientMessage', () => {
       expect(r.code).toBe('INVALID_FIELD');
       expect(r.message).toContain('priority');
     }
+    expect(code(pub({ author: '   ' }))).toBe('INVALID_FIELD');
+    expect(code(pub({ author: 42 }))).toBe('INVALID_FIELD');
     expect(code(pub({ title: '   ' }))).toBe('INVALID_FIELD');
     expect(code(pub({ body: 5 }))).toBe('INVALID_FIELD');
   });
-  it('trims title and body', () => {
-    const r = parseClientMessage(pub({ title: '  hi  ', body: ' yo ' }));
-    expect(r.ok && r.message.type === 'publish' && [r.message.title, r.message.body]).toEqual(['hi', 'yo']);
+  it('trims author, title, and body', () => {
+    const r = parseClientMessage(pub({ author: '  alice  ', title: '  hi  ', body: ' yo ' }));
+    expect(r.ok && r.message.type === 'publish' && [r.message.author, r.message.title, r.message.body]).toEqual([
+      'alice',
+      'hi',
+      'yo',
+    ]);
+  });
+  it('checks author boundaries 1, 24, 25', () => {
+    expect(code(pub({ author: 'a' }))).toBe('OK');
+    expect(code(pub({ author: 'a'.repeat(24) }))).toBe('OK');
+    expect(code(pub({ author: 'a'.repeat(25) }))).toBe('INVALID_FIELD');
   });
   it('checks title boundaries 1, 80, 81', () => {
     expect(code(pub({ title: 'a' }))).toBe('OK');
@@ -50,6 +61,6 @@ describe('parseClientMessage', () => {
   });
   it('strips extra fields', () => {
     const r = parseClientMessage(pub({ evil: 1 }));
-    expect(r.ok && Object.keys(r.message).sort()).toEqual(['body', 'priority', 'title', 'topic', 'type']);
+    expect(r.ok && Object.keys(r.message).sort()).toEqual(['author', 'body', 'priority', 'title', 'topic', 'type']);
   });
 });

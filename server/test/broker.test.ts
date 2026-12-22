@@ -4,8 +4,8 @@ import { Broker } from '../src/broker';
 
 let sent: { to: string; msg: ServerMessage }[];
 let broker: Broker;
-const pub = (from: string, topic: 'sports' | 'weather' = 'sports', title = 'T') =>
-  broker.publish(from, { topic, title, body: 'B', priority: 'normal' });
+const pub = (from: string, topic: 'sports' | 'weather' = 'sports', title = 'T', author = 'alice') =>
+  broker.publish(from, { topic, author, title, body: 'B', priority: 'normal' });
 const to = (id: string) => sent.filter((s) => s.to === id).map((s) => s.msg);
 
 beforeEach(() => {
@@ -19,9 +19,20 @@ describe('Broker', () => {
     broker.subscribe('b', 'sports');
     broker.subscribe('c', 'weather');
     pub('a');
-    expect(to('b').filter((m) => m.type === 'notification')).toHaveLength(1);
+    const delivered = to('b').filter((m) => m.type === 'notification');
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]).toMatchObject({ notification: { author: 'alice', title: 'T' } });
     expect(to('c').filter((m) => m.type === 'notification')).toHaveLength(0);
     expect(to('a')).toEqual([expect.objectContaining({ type: 'ack', action: 'publish', delivered: 1 })]);
+  });
+
+  it('derives author from authenticated user when present', () => {
+    broker.connect('a', { id: 'u1', username: 'melih', createdAt: new Date().toISOString() });
+    broker.subscribe('b', 'sports');
+    pub('a', 'sports', 'Post', 'spoofed');
+    const delivered = to('b').filter((m) => m.type === 'notification');
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]).toMatchObject({ notification: { author: 'melih' } });
   });
 
   it('sends nothing to unsubscribed or disconnected clients', () => {
@@ -71,5 +82,30 @@ describe('Broker', () => {
     sent = [];
     pub('a');
     expect(to('b').filter((m) => m.type === 'notification')).toHaveLength(1);
+  });
+
+  it('reports active subscribers and publishers in broker.stats()', () => {
+    const now = new Date().toISOString();
+    broker.connect('c1', { id: 'u1', username: 'alice', createdAt: now });
+    broker.connect('c2', { id: 'u2', username: 'bob', createdAt: now });
+    broker.subscribe('c2', 'sports');
+    broker.subscribe('c2', 'weather');
+    pub('c1', 'sports', 'Kickoff', 'ignored');
+
+    const stats = broker.stats();
+    expect(stats.activeSubscribers).toEqual([
+      { clientId: 'c2', username: 'bob', topics: ['sports', 'weather'] },
+    ]);
+    expect(stats.publishers).toEqual([
+      expect.objectContaining({ username: 'alice', online: true, postCount: 1, topics: ['sports'] }),
+      expect.objectContaining({ username: 'bob', online: true, postCount: 0, topics: [] }),
+    ]);
+
+    broker.disconnect('c1');
+    const afterDisconnect = broker.stats();
+    expect(afterDisconnect.publishers).toEqual([
+      expect.objectContaining({ username: 'bob', online: true, postCount: 0 }),
+      expect.objectContaining({ username: 'alice', online: false, postCount: 1, topics: ['sports'] }),
+    ]);
   });
 });
